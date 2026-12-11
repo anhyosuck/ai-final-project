@@ -1,13 +1,12 @@
 # -*- coding: utf-8 -*-
-"""기록 CSV 를 읽어 분류별로 묶어 보는 프로그램.
+"""기록 CSV를 읽고 분류별 집계, 검색, CSV 내보내기를 제공한다.
 
-실행
-    python3 main.py
-
-주의
-    이 코드는 어딘가 고장나 있습니다. 어디가 왜 고장났는지 찾는 것이
-    13주차의 첫 번째 일입니다. 고치기 전에 「명세」부터 복원하세요.
+실행 예:
+    py -3 main.py
+    py -3 main.py --category 쇼핑
+    py -3 main.py --export 분류별_요약.csv
 """
+import argparse
 import csv
 
 import config
@@ -63,6 +62,22 @@ def 묶기(남김):
     return 결과
 
 
+def 분류_찾기(남김, 검색어):
+    """분류 이름에 검색어가 포함된 행만 돌려준다."""
+    return [행 for 행 in 남김 if 검색어 in 행[1]]
+
+
+def 결과_내보내기(남김, 경로):
+    """분류별 집계 결과를 UTF-8 CSV 파일로 저장한다."""
+    묶음 = 묶기(남김)
+    with open(경로, "w", encoding="utf-8-sig", newline="") as 파일:
+        쓰기 = csv.writer(파일)
+        쓰기.writerow(["분류", "합계", "건수", "최댓값"])
+        for 분류 in sorted(묶음, key=lambda k: -묶음[k][0]):
+            합계, 건수, 최댓값 = 묶음[분류]
+            쓰기.writerow([분류, 합계, 건수, 최댓값])
+
+
 def 표_찍기(제목, 표, 단위=""):
     """분류별 값을 큰 순서로 출력한다."""
     print()
@@ -91,7 +106,24 @@ def 분석하고_출력하기(남김, 설정):
         print("전체 평균: 분석할 행이 없습니다")
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="분류별 기록을 분석합니다.")
+    parser.add_argument(
+        "--category",
+        metavar="검색어",
+        help="분류 이름에 포함된 문자열로 결과를 찾습니다.",
+    )
+    parser.add_argument(
+        "--export",
+        metavar="파일",
+        help="전체 분류별 집계를 지정한 CSV 파일로 저장합니다.",
+    )
+    args = parser.parse_args(argv)
+    if args.category is not None and not args.category.strip():
+        parser.error("--category 검색어는 비워 둘 수 없습니다.")
+    if args.export is not None and not args.export.strip():
+        parser.error("--export 파일 경로는 비워 둘 수 없습니다.")
+
     설정 = config.설정()
     print("=== %s 분석 ===" % 설정["이름"])
 
@@ -104,7 +136,18 @@ def main():
         sum(버림.values()),
         " · ".join("%s %d" % (k, v) for k, v in 버림.items())))
 
-    분석하고_출력하기(남김, 설정)
+    if args.category is None:
+        분석하고_출력하기(남김, 설정)
+    else:
+        찾은_행 = 분류_찾기(남김, args.category.strip())
+        if 찾은_행:
+            분석하고_출력하기(찾은_행, 설정)
+        else:
+            print("일치하는 분류가 없습니다: %s" % args.category)
+
+    if args.export is not None:
+        결과_내보내기(남김, args.export)
+        print("분류별 요약을 저장했습니다: %s" % args.export)
 
 
 if __name__ == "__main__":
